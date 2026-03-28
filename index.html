@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DisasterIQ — Response Coordination</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css"/>
+<style>
+  :root {
+    --bg:#0a0c10; --surface:#111318; --surface2:#1a1d26;
+    --border:#ffffff12; --border2:#ffffff22; --text:#e8eaf0; --muted:#6b7080;
+    --accent:#f0522a; --accent2:#ff8c5a;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+  /* HEADER */
+  header{display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:56px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0;z-index:1000;}
+  .logo{font-family:'Syne',sans-serif;font-weight:800;font-size:20px;letter-spacing:-0.5px;display:flex;align-items:center;gap:10px;}
+  .logo-dot{width:8px;height:8px;background:var(--accent);border-radius:50%;animation:pulse 2s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.7)}}
+  .header-right{display:flex;align-items:center;gap:16px;}
+  .header-status{font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:1px;}
+  .history-btn{background:var(--surface2);border:1px solid var(--border2);color:var(--muted);border-radius:8px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:'DM Mono',monospace;letter-spacing:.5px;transition:all .2s;}
+  .history-btn:hover{color:var(--text);border-color:var(--accent);}
+
+  /* LAYOUT */
+  .app{display:flex;flex:1;overflow:hidden;}
+
+  /* SIDEBAR */
+  .sidebar{width:340px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;flex-shrink:0;}
+  .sidebar::-webkit-scrollbar{width:4px;}
+  .sidebar::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+  .sidebar-section{padding:20px 22px;border-bottom:1px solid var(--border);}
+  .section-label{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:14px;}
+
+  /* DISASTER GRID */
+  .disaster-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .disaster-btn{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 10px;cursor:pointer;transition:all .2s;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;}
+  .disaster-btn:hover{border-color:var(--border2);color:var(--text);}
+  .disaster-btn.active{border-color:var(--accent);background:rgba(240,82,42,.1);color:var(--text);}
+  .d-icon{font-size:22px;filter:grayscale(.5);transition:filter .2s;}
+  .disaster-btn.active .d-icon{filter:none;}
+
+  /* INSTRUCTIONS */
+  .instruction-box{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px;font-size:13px;color:var(--muted);line-height:1.6;display:flex;gap:10px;}
+  .step-num{font-family:'DM Mono',monospace;font-size:11px;color:var(--accent);font-weight:500;min-width:16px;margin-top:1px;}
+
+  /* SEVERITY BADGE */
+  .severity-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-family:'DM Mono',monospace;font-size:12px;font-weight:500;letter-spacing:1px;}
+  .severity-badge.very-high{background:rgba(255,45,45,.15);color:#ff2d2d;border:1px solid rgba(255,45,45,.3);}
+  .severity-badge.high     {background:rgba(255,122,0,.15);color:#ff7a00;border:1px solid rgba(255,122,0,.3);}
+  .severity-badge.medium   {background:rgba(245,197,24,.15);color:#f5c518;border:1px solid rgba(245,197,24,.3);}
+  .severity-badge.low      {background:rgba(34,197,94,.15);color:#22c55e;border:1px solid rgba(34,197,94,.3);}
+
+  /* RESULTS */
+  .result-panel{padding:20px 22px;display:flex;flex-direction:column;gap:12px;animation:fadeIn .4s ease;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .result-card{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px;}
+  .result-card-label{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:8px;}
+  .result-card-value{font-family:'Syne',sans-serif;font-size:26px;font-weight:700;color:var(--text);line-height:1;}
+  .result-card-sub{font-size:12px;color:var(--muted);margin-top:4px;}
+
+  /* RISK BARS */
+  .risk-list{display:flex;flex-direction:column;gap:8px;}
+  .risk-item{display:flex;align-items:center;justify-content:space-between;font-size:12px;}
+  .risk-item-label{color:var(--muted);}
+  .risk-bar-wrap{flex:1;height:4px;background:var(--border);border-radius:2px;margin:0 10px;overflow:hidden;}
+  .risk-bar{height:100%;border-radius:2px;transition:width .8s cubic-bezier(.4,0,.2,1);}
+  .risk-val{font-family:'DM Mono',monospace;font-size:11px;color:var(--text);min-width:28px;text-align:right;}
+
+  /* ACTIONS */
+  .action-list{display:flex;flex-direction:column;gap:6px;}
+  .action-item{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);line-height:1.5;}
+  .action-dot{width:5px;height:5px;min-width:5px;background:var(--accent);border-radius:50%;margin-top:6px;}
+
+  /* ANALYZE BUTTON */
+  .analyze-btn{margin:0 22px 20px;background:var(--accent);color:#fff;border:none;border-radius:10px;padding:14px;font-family:'Syne',sans-serif;font-size:14px;font-weight:700;letter-spacing:.5px;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px;}
+  .analyze-btn:hover{background:#d94420;transform:translateY(-1px);}
+  .analyze-btn:active{transform:translateY(0);}
+  .analyze-btn:disabled{background:var(--surface2);color:var(--muted);cursor:not-allowed;transform:none;border:1px solid var(--border);}
+
+  /* EMPTY STATE */
+  .empty-state{padding:28px 22px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;}
+  .empty-icon{font-size:32px;margin-bottom:10px;opacity:.4;}
+
+  /* COORD BAR */
+  .coord-display{font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);padding:6px 22px;background:var(--surface);border-bottom:1px solid var(--border);min-height:28px;}
+  .coord-display span{color:var(--accent2);}
+
+  /* MAP */
+  #map{flex:1;position:relative;}
+  .map-overlay{position:absolute;top:16px;right:16px;z-index:500;background:rgba(10,12,16,.85);backdrop-filter:blur(8px);border:1px solid var(--border2);border-radius:10px;padding:12px 16px;font-size:12px;color:var(--muted);pointer-events:none;font-family:'DM Mono',monospace;}
+  .map-overlay span{color:var(--text);}
+
+  /* HISTORY MODAL */
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:2000;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);}
+  .modal{background:var(--surface);border:1px solid var(--border2);border-radius:16px;width:700px;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;}
+  .modal-header{padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+  .modal-title{font-family:'Syne',sans-serif;font-weight:700;font-size:18px;}
+  .modal-close{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:4px 8px;border-radius:6px;}
+  .modal-close:hover{color:var(--text);background:var(--surface2);}
+  .modal-body{overflow-y:auto;padding:16px 24px;display:flex;flex-direction:column;gap:10px;}
+  .history-item{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start;}
+  .history-item-title{font-weight:500;font-size:13px;margin-bottom:4px;}
+  .history-item-meta{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;}
+  .history-item-right{text-align:right;}
+  .delete-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:2px 6px;border-radius:4px;}
+  .delete-btn:hover{color:#ff2d2d;}
+
+  /* STATS BAR */
+  .stats-bar{padding:10px 22px;border-bottom:1px solid var(--border);display:flex;gap:16px;}
+  .stat-chip{font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);}
+  .stat-chip span{color:var(--text);font-weight:500;}
+
+  /* SPINNER */
+  .spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* LEAFLET */
+  .leaflet-control-attribution{display:none;}
+  .leaflet-draw-toolbar a{background-color:var(--surface)!important;border-color:var(--border2)!important;color:var(--text)!important;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><div class="logo-dot"></div>DisasterIQ</div>
+  <div class="header-right">
+    <div class="header-status" id="serverStatus">● CONNECTING...</div>
+    <button class="history-btn" onclick="openHistory()">📋 History</button>
+  </div>
+</header>
+
+<div class="app">
+  <div class="sidebar">
+
+    <!-- Disaster Type -->
+    <div class="sidebar-section">
+      <div class="section-label">01 — Select Disaster Type</div>
+      <div class="disaster-grid">
+        <button class="disaster-btn active" data-type="flood"      onclick="selectDisaster(this)"><span class="d-icon">🌊</span>Flood</button>
+        <button class="disaster-btn"        data-type="earthquake" onclick="selectDisaster(this)"><span class="d-icon">🌍</span>Earthquake</button>
+        <button class="disaster-btn"        data-type="wildfire"   onclick="selectDisaster(this)"><span class="d-icon">🔥</span>Wildfire</button>
+        <button class="disaster-btn"        data-type="cyclone"    onclick="selectDisaster(this)"><span class="d-icon">🌀</span>Cyclone</button>
+        <button class="disaster-btn"        data-type="landslide"  onclick="selectDisaster(this)"><span class="d-icon">⛰️</span>Landslide</button>
+        <button class="disaster-btn"        data-type="drought"    onclick="selectDisaster(this)"><span class="d-icon">☀️</span>Drought</button>
+      </div>
+    </div>
+
+    <!-- Instructions -->
+    <div class="sidebar-section">
+      <div class="section-label">02 — Draw Region on Map</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="instruction-box"><span class="step-num">→</span><span>Use the <strong style="color:var(--text)">rectangle or polygon tool</strong> on the map to select the affected area</span></div>
+        <div class="instruction-box"><span class="step-num">→</span><span>Use the <strong style="color:var(--text)">trash icon</strong> to clear and redraw</span></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-bar" id="statsBar" style="display:none;">
+      <div class="stat-chip">Total: <span id="statTotal">0</span></div>
+      <div class="stat-chip">High risk: <span id="statHigh">0</span></div>
+    </div>
+
+    <button class="analyze-btn" id="analyzeBtn" disabled onclick="analyzeRegion()">Select a region first</button>
+
+    <div id="results">
+      <div class="empty-state"><div class="empty-icon">🗺️</div>Draw a region on the map and click Analyze to see population data and severity assessment.</div>
+    </div>
+
+  </div>
+
+  <!-- MAP -->
+  <div style="flex:1;position:relative;">
+    <div class="coord-display" id="coordDisplay">Hover over the map to see coordinates</div>
+    <div id="map" style="height:calc(100% - 28px);"></div>
+    <div class="map-overlay" id="mapOverlay" style="display:none;">
+      Area: <span id="overlayArea">—</span> km²<br>
+      Center: <span id="overlayCenter">—</span>
+    </div>
+  </div>
+</div>
+
+<!-- HISTORY MODAL -->
+<div class="modal-bg" id="historyModal" style="display:none;" onclick="if(event.target===this)closeHistory()">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Analysis History</div>
+      <button class="modal-close" onclick="closeHistory()">✕</button>
+    </div>
+    <div class="modal-body" id="historyBody">Loading...</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<script>
+
+const API = 'http://localhost:8000';
+
+// ─── SERVER HEALTH CHECK ─────────────────────────────────────────────────────
+
+async function checkServer() {
+  try {
+    const r = await fetch(`${API}/health`);
+    if (r.ok) {
+      document.getElementById('serverStatus').textContent = '● LIVE';
+      document.getElementById('serverStatus').style.color = '#22c55e';
+      loadStats();
+    }
+  } catch {
+    document.getElementById('serverStatus').textContent = '● OFFLINE — start backend';
+    document.getElementById('serverStatus').style.color = '#ff2d2d';
+  }
+}
+checkServer();
+
+// ─── MAP SETUP ───────────────────────────────────────────────────────────────
+
+const map = L.map('map', { center: [20, 0], zoom: 3, attributionControl: false });
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '© OpenStreetMap contributors'
+}).addTo(map);
+
+map.on('mousemove', e => {
+  document.getElementById('coordDisplay').innerHTML =
+    `Lat: <span>${e.latlng.lat.toFixed(4)}</span> &nbsp; Lng: <span>${e.latlng.lng.toFixed(4)}</span>`;
+});
+
+const drawnItems = new L.FeatureGroup();
+map.addLayer(drawnItems);
+
+const drawControl = new L.Control.Draw({
+  edit: { featureGroup: drawnItems },
+  draw: {
+    polygon:  { shapeOptions: { color:'#f0522a', fillColor:'#f0522a', fillOpacity:.2, weight:2 } },
+    rectangle:{ shapeOptions: { color:'#f0522a', fillColor:'#f0522a', fillOpacity:.2, weight:2 } },
+    circle: false, marker: false, polyline: false, circlemarker: false
+  }
+});
+map.addControl(drawControl);
+
+let currentBounds = null;
+let selectedDisaster = 'flood';
+
+map.on(L.Draw.Event.CREATED, e => {
+  drawnItems.clearLayers();
+  drawnItems.addLayer(e.layer);
+  const b = e.layer.getBounds();
+  currentBounds = b;
+  const c = b.getCenter();
+  const areaApprox = calcArea(b);
+
+  document.getElementById('mapOverlay').style.display = 'block';
+  document.getElementById('overlayArea').textContent   = areaApprox.toFixed(1);
+  document.getElementById('overlayCenter').textContent = `${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}`;
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = false;
+  btn.textContent = '🔍 Analyze Region';
+
+  document.getElementById('results').innerHTML = `
+    <div class="empty-state"><div class="empty-icon">✅</div>
+    Region selected (${areaApprox.toFixed(1)} km²). Click Analyze.</div>`;
+});
+
+map.on(L.Draw.Event.DELETED, () => {
+  currentBounds = null;
+  document.getElementById('mapOverlay').style.display = 'none';
+  document.getElementById('analyzeBtn').disabled = true;
+  document.getElementById('analyzeBtn').textContent = 'Select a region first';
+  document.getElementById('results').innerHTML =
+    `<div class="empty-state"><div class="empty-icon">🗺️</div>Draw a region on the map and click Analyze.</div>`;
+});
+
+function calcArea(b) {
+  const R = 6371, lat1 = b.getSouth()*Math.PI/180, lat2 = b.getNorth()*Math.PI/180;
+  const dlng = (b.getEast()-b.getWest())*Math.PI/180;
+  return Math.abs(dlng*R*Math.cos((lat1+lat2)/2) * (lat2-lat1)*R);
+}
+
+// ─── DISASTER SELECT ─────────────────────────────────────────────────────────
+
+function selectDisaster(btn) {
+  document.querySelectorAll('.disaster-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedDisaster = btn.dataset.type;
+}
+
+// ─── MAIN ANALYZE — calls backend ────────────────────────────────────────────
+
+async function analyzeRegion() {
+  if (!currentBounds) return;
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Analyzing...';
+
+  const payload = {
+    disaster: selectedDisaster,
+    bounds: {
+      north: currentBounds.getNorth(),
+      south: currentBounds.getSouth(),
+      east:  currentBounds.getEast(),
+      west:  currentBounds.getWest()
+    }
+  };
+
+  let data;
+  try {
+    const res = await fetch(`${API}/api/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`Server error ${res.status}`);
+    data = await res.json();
+  } catch (err) {
+    document.getElementById('results').innerHTML =
+      `<div class="empty-state"><div class="empty-icon">❌</div>
+      Could not reach server.<br><small>${err.message}</small></div>`;
+    btn.disabled = false;
+    btn.textContent = '🔍 Analyze Region';
+    return;
+  }
+
+  renderResults(data);
+  loadStats();
+  btn.disabled = false;
+  btn.innerHTML = '🔄 Re-analyze';
+}
+
+// ─── RENDER RESULTS ──────────────────────────────────────────────────────────
+
+function barColor(v) {
+  if (v >= 70) return '#ff2d2d';
+  if (v >= 50) return '#ff7a00';
+  if (v >= 30) return '#f5c518';
+  return '#22c55e';
+}
+
+function fmtPop(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return n.toString();
+}
+
+function sevBorderColor(cls) {
+  const m = {'very-high':'rgba(255,45,45,.4)','high':'rgba(255,122,0,.4)','medium':'rgba(245,197,24,.4)','low':'rgba(34,197,94,.4)'};
+  return m[cls] || 'var(--border)';
+}
+
+function renderResults(d) {
+  const rf = d.risk_factors;
+  const rows = [
+    ['Spread risk',       rf.spread_risk],
+    ['Infrastructure',    rf.infrastructure],
+    ['Rescue difficulty', rf.rescue_difficulty],
+    ['Casualty risk',     rf.casualty_risk],
+  ];
+
+  document.getElementById('results').innerHTML = `
+  <div class="result-panel">
+    <div class="result-card">
+      <div class="result-card-label">📍 Location</div>
+      <div style="font-size:14px;font-weight:500;color:var(--text)">${d.location}</div>
+      <div class="result-card-sub">${d.lat.toFixed(4)}°, ${d.lng.toFixed(4)}° &nbsp;·&nbsp; ID #${d.id}</div>
+    </div>
+
+    <div class="result-card" style="border-color:${sevBorderColor(d.severity_cls)}">
+      <div class="result-card-label">⚠️ Severity Level</div>
+      <div style="margin-bottom:8px"><span class="severity-badge ${d.severity_cls}">● ${d.severity}</span></div>
+      <div class="result-card-sub">Overall risk score: ${d.score}/100</div>
+    </div>
+
+    <div class="result-card">
+      <div class="result-card-label">👥 Population at Risk</div>
+      <div class="result-card-value">${fmtPop(d.population)}</div>
+      <div class="result-card-sub">${d.density} people/km² · ${d.region_name}</div>
+    </div>
+
+    <div class="result-card">
+      <div class="result-card-label">📐 Affected Area</div>
+      <div class="result-card-value">${d.area_km2.toFixed(1)} <span style="font-size:14px;font-weight:400">km²</span></div>
+      <div class="result-card-sub">${d.disaster.charAt(0).toUpperCase()+d.disaster.slice(1)} impact zone</div>
+    </div>
+
+    <div class="result-card">
+      <div class="result-card-label">📊 Risk Factors</div>
+      <div class="risk-list">
+        ${rows.map(([label, val]) => `
+          <div class="risk-item">
+            <span class="risk-item-label">${label}</span>
+            <div class="risk-bar-wrap"><div class="risk-bar" style="width:${val}%;background:${barColor(val)}"></div></div>
+            <span class="risk-val">${val}%</span>
+          </div>`).join('')}
+      </div>
+    </div>
+
+    <div class="result-card">
+      <div class="result-card-label">🚨 Recommended Actions</div>
+      <div class="action-list">
+        ${d.actions.map(a => `
+          <div class="action-item"><div class="action-dot"></div><span>${a}</span></div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ─── STATS ───────────────────────────────────────────────────────────────────
+
+async function loadStats() {
+  try {
+    const r = await fetch(`${API}/api/stats`);
+    const s = await r.json();
+    document.getElementById('statTotal').textContent = s.total_analyses;
+    const high = (s.by_severity['VERY HIGH'] || 0) + (s.by_severity['HIGH'] || 0);
+    document.getElementById('statHigh').textContent  = high;
+    if (s.total_analyses > 0) document.getElementById('statsBar').style.display = 'flex';
+  } catch {}
+}
+
+// ─── HISTORY MODAL ───────────────────────────────────────────────────────────
+
+async function openHistory() {
+  document.getElementById('historyModal').style.display = 'flex';
+  document.getElementById('historyBody').innerHTML = '<div class="empty-state">Loading...</div>';
+  try {
+    const r = await fetch(`${API}/api/history?limit=50`);
+    const data = await r.json();
+    if (!data.analyses.length) {
+      document.getElementById('historyBody').innerHTML =
+        '<div class="empty-state"><div class="empty-icon">📋</div>No analyses yet.</div>';
+      return;
+    }
+    document.getElementById('historyBody').innerHTML = data.analyses.map(a => `
+      <div class="history-item" id="hist-${a.id}">
+        <div>
+          <div class="history-item-title">${a.location}</div>
+          <div class="history-item-meta">
+            ${a.disaster.toUpperCase()} &nbsp;·&nbsp; Pop: ${fmtPop(a.population)}
+            &nbsp;·&nbsp; ${a.area_km2.toFixed(1)} km²
+          </div>
+          <div style="margin-top:6px"><span class="severity-badge ${a.severity==='VERY HIGH'?'very-high':a.severity==='HIGH'?'high':a.severity==='MEDIUM'?'medium':'low'}" style="font-size:10px;padding:3px 10px">● ${a.severity}</span></div>
+        </div>
+        <div class="history-item-right">
+          <div class="history-item-meta">${a.created_at.slice(0,10)}</div>
+          <button class="delete-btn" onclick="deleteAnalysis(${a.id})">🗑</button>
+        </div>
+      </div>`).join('');
+  } catch (err) {
+    document.getElementById('historyBody').innerHTML =
+      `<div class="empty-state">Failed to load history.<br><small>${err.message}</small></div>`;
+  }
+}
+
+function closeHistory() {
+  document.getElementById('historyModal').style.display = 'none';
+}
+
+async function deleteAnalysis(id) {
+  await fetch(`${API}/api/history/${id}`, { method: 'DELETE' });
+  document.getElementById(`hist-${id}`)?.remove();
+  loadStats();
+}
+
+</script>
+</body>
+</html>
